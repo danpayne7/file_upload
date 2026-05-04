@@ -5,7 +5,6 @@ const postArticle = async (req, res, next) => {
   const articleSchema = Joi.object({
     title: Joi.string().min(5).required(),
     content: Joi.string().min(20).required(),
-    author: Joi.string().optional().default("Guest"),
   });
 
   const { error, value } = articleSchema.validate(req.body)
@@ -15,7 +14,11 @@ const postArticle = async (req, res, next) => {
   }
 
   try {
-    const newArticle = new ArticleModel(value);
+    const newArticle = new ArticleModel({
+      title: req.body.title,
+      content: req.body.content,
+      author: req.user._id
+    });
     await newArticle.save()
 
     return res.status(201).json({
@@ -33,7 +36,11 @@ const getAllArticle = async (req, res, next) => {
 
   const skip = (page - 1) * limit;
   try {
-    const articles = await ArticleModel.find({}).sort({ createdAt: -1 }).limit(limit).skip(skip)
+    console.log(req.user);
+    const articles = await ArticleModel.find({}).sort({ createdAt: -1 }).limit(limit).skip(skip).populate(
+      'author', 
+      'name _id email'
+    );
 
     return res.status(200).json({
       message: "Article fetched",
@@ -69,13 +76,16 @@ const updateArticleById = async (req, res, next) => {
   const articleSchema = Joi.object({
     title: Joi.string().min(5).optional(),
     content: Joi.string().min(20).optional(),
-    author: Joi.string().optional().default("Guest"),
   });
 
   const { error, value } = articleSchema.validate(req.body)
 
   if (error) {
     return res.status(400).json({ message: error.details[0].message })
+  }
+
+  if(article.author.toSring() !== req.user._id.toSring()){
+    return res.status(403).json({message:'Unathorized, you can only update articles you created'})
   }
 
   try {
@@ -107,6 +117,10 @@ const deleteArticleById = async (req, res, next) => {
       return res.status(404).json({
         message: "Article not found"
       })
+    }
+
+    if (article.author.toString() !== req.user._id.toSring()){
+      return res.status(404).json({message:'Unauthorized, you can only delete articles you created'})
     }
 
     return res.status(200).json({
